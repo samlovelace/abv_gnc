@@ -10,7 +10,7 @@
 #include <thread>
 
 #include "HardwareInterface.h"
-#include "autobot_manip_common/ConfigManager.h"
+#include "autobot_config/ManipConfigManager.h"
 #include "autobot_common/RateController.hpp"
 #include "autobot_manip_common/KinematicsHandler.h"
 
@@ -24,7 +24,7 @@
 class Manipulator
 {
 public:
-    Manipulator(const ConfigManager::Config aConfig);
+    Manipulator(const ManipConfigManager::Config aConfig);
     ~Manipulator();
 
     enum class POSE
@@ -70,7 +70,7 @@ public:
 private:
     std::shared_ptr<HardwareInterface> mHardware;
     std::shared_ptr<MobileBaseInterface> mBase; // null without a mobile base
-    ConfigManager::Config mConfig;
+    ManipConfigManager::Config mConfig;
     std::unique_ptr<WaypointExecutor> mWaypointExecutor;
     std::shared_ptr<KinematicsHandler> mKinematicsHandler;
 
@@ -98,6 +98,17 @@ private:
     bool mTimeoutLogged{false};
 
     std::map<POSE, KDL::JntArray> mArmPoseMap;
+
+    // Precomputed once in the constructor (same slice WaypointExecutor uses,
+    // see WaypointExecutor::init) and republished periodically on
+    // arm/joint_limits - gripper range is derived from GripperConfig's
+    // open/closed positions since gripper joints are excluded from the
+    // kinematics tree and have no KDL limits.
+    std::vector<double> mJointLowerLimits;
+    std::vector<double> mJointUpperLimits;
+    std::vector<double> mJointVelLimits;
+    std::vector<double> mGripperOpen;
+    std::vector<double> mGripperClosed;
 
     std::thread mControlThread;
     std::thread mArrivalThread;
