@@ -12,11 +12,6 @@
     <script type="module" src="/src/main.ts"></script>
 
     <header class="topbar">
-      <div class="left"><span id="conn">● connecting</span></div>
-      <div class="center">
-        <span class="label">Active Policy:</span>
-        <span id="active-policy" class="policy">—</span>
-      </div>
       <div class="right"><button id="stop-btn">STOP</button></div>
     </header>
 
@@ -31,11 +26,17 @@
 
     <template id="panel-policy">
       <div class="policy-row">
-        <label for="policy-select">Policy:</label>
-        <select name="policy-select" id="policy-select">
-          <option value="none">None</option>
-        </select>
-        <button id="policy-switch-btn">Select</button>
+        <div class="policy-active-row">
+          <span class="label">Active Policy:</span>
+          <span id="active-policy" class="policy">—</span>
+        </div>
+        <div class="policy-select-row">
+          <label for="policy-select">Policy:</label>
+          <select name="policy-select" id="policy-select">
+            <option value="none">None</option>
+          </select>
+          <button id="policy-switch-btn">Select</button>
+        </div>
       </div>
     </template>
 
@@ -43,14 +44,18 @@
       <section class="topdown">
         <svg id="topdown-svg" viewBox="0 0 1.8 3.6">
           <defs>
+            <!-- tile size must evenly divide both table dimensions (3.6 x
+                 1.8, see the world <rect> below) or the grid falls short of
+                 the table edge with a thin, misaligned partial cell - 0.25
+                 doesn't (3.6/0.25=14.4, 1.8/0.25=7.2), 0.2 does. -->
             <pattern
               id="minor"
-              width="0.25"
-              height="0.25"
+              width="0.2"
+              height="0.2"
               patternUnits="userSpaceOnUse"
             >
               <path
-                d="M 0.25 0 H 0 V 0.25"
+                d="M 0.2 0 H 0 V 0.2"
                 fill="none"
                 stroke="#333"
                 stroke-width="0.0075"

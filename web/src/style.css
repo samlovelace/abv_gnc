@@ -44,22 +44,11 @@ input[type="range"] {
   position: sticky;
   top: 0;
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   padding: 10px 16px;
   background: #212226;
   border-bottom: 1px solid #35363b;
-}
-
-.topbar .left,
-.topbar .right {
-  flex: 1;
-}
-
-.topbar .center {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
 }
 
 .topbar .right {
@@ -67,7 +56,7 @@ input[type="range"] {
   justify-content: flex-end;
 }
 
-.topbar .label {
+.label {
   color: #aaa;
 }
 
@@ -109,12 +98,19 @@ input[type="range"] {
 
 .policy-row {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 12px;
   padding: 14px 16px;
   background: #26272b;
   border: 1px solid #3a3b40;
   border-radius: 10px;
+}
+
+.policy-active-row,
+.policy-select-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .policy-row label {

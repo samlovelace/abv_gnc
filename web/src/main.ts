@@ -1,7 +1,6 @@
 import { RosClient } from "./ros";
 import type { Handler } from "./handler";
 import { PANEL_REGISTRY, DEFAULT_PANELS } from "./panel-registry";
-import { ActivePolicyHandler } from "./active-policy-handler";
 
 const hostname = window.location.hostname;
 const ros = new RosClient(`ws://${hostname}:9090`);
@@ -51,8 +50,7 @@ function mountPanels(names: string[]): Handler[] {
 
 async function main() {
   const panelNames = await loadPanelNames();
-  const handlers: Handler[] = [new ActivePolicyHandler(ros, document.body)];
-  handlers.push(...mountPanels(panelNames));
+  const handlers: Handler[] = mountPanels(panelNames);
 
   function frame() {
     for (const h of handlers) {

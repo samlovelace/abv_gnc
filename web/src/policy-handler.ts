@@ -7,20 +7,26 @@ import {
   type PolicyEntry,
   type PolicyRegistry,
   type SwitchPolicyResponse,
+  type PolicyActive,
 } from "./messages";
 
 const POLICY_REGISTRY_TOPIC = "abv/policy/registry";
 const POLICY_REGISTRY_TYPE = "autobot_msgs/msg/PolicyRegistry";
 const POLICY_SWITCH_TYPE = "autobot_msgs/srv/PolicySwitch.srv";
 const POLICY_SWITCH_TOPIC = "abv/policy/switch";
+const POLICY_ACTIVE_TOPIC = "abv/policy/active";
+const POLICY_ACTIVE_TYPE = "autobot_msgs/msg/PolicyActive";
 
-// The policy selector panel - lets the operator pick a registered policy and
-// switch to it. The always-visible "currently active policy" display is a
-// separate, unconditional piece of chrome - see ActivePolicyHandler.
+// The policy panel - shows the currently active policy next to the
+// selector that changes it, and lets the operator pick a registered policy
+// and switch to it. Both live together here (rather than the active-policy
+// readout being separate always-on chrome) since a robot with no policy
+// selector has no policy to make "active" in any changeable sense either.
 export class PolicyHandler implements Handler {
   private registry = new Map<string, PolicyEntry>();
   private lastKey = "";
 
+  private activeEl: HTMLElement;
   private selectEl: HTMLSelectElement;
   private switchBtn: HTMLButtonElement;
 
@@ -28,16 +34,24 @@ export class PolicyHandler implements Handler {
     private ros: RosClient,
     root: ParentNode,
   ) {
+    this.activeEl = must<HTMLElement>(root, "#active-policy");
     this.selectEl = must<HTMLSelectElement>(root, "#policy-select");
     this.switchBtn = must<HTMLButtonElement>(root, "#policy-switch-btn");
 
     ros.watch(POLICY_REGISTRY_TOPIC, POLICY_REGISTRY_TYPE);
+    ros.watch(POLICY_ACTIVE_TOPIC, POLICY_ACTIVE_TYPE);
 
     this.switchBtn.addEventListener("click", this.onSwitchClick);
   }
 
   update(): void {
     this.updateRegistry();
+    this.updateActive();
+  }
+
+  private updateActive() {
+    const policy = this.ros.latest<PolicyActive>(POLICY_ACTIVE_TOPIC);
+    this.activeEl.textContent = policy?.policy_name ?? "--";
   }
 
   private updateRegistry() {
