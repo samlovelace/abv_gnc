@@ -22,22 +22,74 @@ find_package(kdl_parser REQUIRED)
 find_package(urdf REQUIRED)
 find_package(plog REQUIRED)
 
-set(DYNAMIXEL_LIB /usr/local/lib/libdxl_x64_cpp.so)
+# Dynamixel SDK and the Rebot motorbridge ABI are each optional: neither is
+# required to build this package, only to build the backend that uses it.
+# A machine without one (or either) installed still builds everything else.
+
+find_library(DYNAMIXEL_LIB dxl_x64_cpp PATHS /usr/local/lib)
+find_path(DYNAMIXEL_INCLUDE_DIR dynamixel_sdk/dynamixel_sdk.h PATHS /usr/local/include)
+if(DYNAMIXEL_LIB AND DYNAMIXEL_INCLUDE_DIR)
+    set(HAVE_DYNAMIXEL TRUE)
+    message(STATUS "Found Dynamixel SDK: ${DYNAMIXEL_LIB} -- building DynamixelManipComms")
+else()
+    message(STATUS "Dynamixel SDK not found -- DynamixelManipComms will not be built")
+endif()
+
+if(NOT DEFINED MOTOR_ABI_LIB)
+    # Locate the motorbridge pip package's bundled libmotor_abi.so
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        execute_process(
+            COMMAND ${Python3_EXECUTABLE} -c
+                    "import motorbridge, os; print(os.path.join(os.path.dirname(motorbridge.__file__), 'lib', 'libmotor_abi.so'))"
+            OUTPUT_VARIABLE MOTOR_ABI_LIB
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            RESULT_VARIABLE MOTOR_ABI_LIB_RESULT
+            ERROR_QUIET
+        )
+    endif()
+endif()
+if(MOTOR_ABI_LIB AND EXISTS "${MOTOR_ABI_LIB}")
+    set(HAVE_REBOT TRUE)
+    message(STATUS "Found motorbridge ABI library: ${MOTOR_ABI_LIB} -- building RebotManipComms")
+else()
+    message(STATUS "motorbridge pip package not found -- RebotManipComms will not be built "
+                    "(install it with 'pip3 install --user motorbridge' to enable)")
+endif()
 
 set(SOURCES
-    src/DynamixelManipComms.cpp
     src/RosManipComms.cpp
     src/HardwareManager.cpp
     src/main.cpp
     src/ManipulatorFactory.cpp
 )
 
+if(HAVE_DYNAMIXEL)
+    list(APPEND SOURCES src/DynamixelManipComms.cpp)
+endif()
+
+if(HAVE_REBOT)
+    list(APPEND SOURCES src/motorbridge/motor_bridge.cpp src/RebotManipComms.cpp)
+endif()
+
 add_executable(${PROJECT_NAME} ${SOURCES})
 
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/include
-    /usr/local/include # for dynamixel lib install
 )
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    $<$<BOOL:${HAVE_DYNAMIXEL}>:HAVE_DYNAMIXEL>
+    $<$<BOOL:${HAVE_REBOT}>:HAVE_REBOT>
+)
+
+if(HAVE_DYNAMIXEL)
+    target_include_directories(${PROJECT_NAME} PRIVATE ${DYNAMIXEL_INCLUDE_DIR})
+endif()
+
+if(HAVE_REBOT)
+    target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/include/autobot_manip_hardware/motorbridge)
+endif()
 
 ament_target_dependencies(${PROJECT_NAME}
     rclcpp
@@ -51,7 +103,15 @@ ament_target_dependencies(${PROJECT_NAME}
     kdl_parser
 )
 
-target_link_libraries(${PROJECT_NAME} ${DYNAMIXEL_LIB} plog::plog)
+target_link_libraries(${PROJECT_NAME} plog::plog)
+
+if(HAVE_DYNAMIXEL)
+    target_link_libraries(${PROJECT_NAME} ${DYNAMIXEL_LIB})
+endif()
+
+if(HAVE_REBOT)
+    target_link_libraries(${PROJECT_NAME} ${MOTOR_ABI_LIB})
+endif()
 
 # Standalone 6-DOF mobile base simulator (publishes robot/state)
 add_executable(base_sim src/BaseSimNode.cpp)

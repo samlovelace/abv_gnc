@@ -44,3 +44,17 @@ gripper:
     pos: [0.05, -0.05]
   closed:
     pos: [0, 0]
+
+# RebotManipComms config (comms: rebot) -- real Damiao-motor hardware over
+# a USB-CAN serial adapter. Motor IDs/feedback IDs/models below are
+# placeholders following the vendor motorbridge example defaults; confirm
+# against the physical arm before relying on them.
+comms_configs:
+  device_name: /dev/ttyACM0
+  baud_rate: 921600
+  comms_rate: 50 # Hz
+  mode: pos_vel
+  vel_limit: 2.0
+  motor_ids: [1, 2, 3, 4, 5, 6, 7]
+  feedback_ids: [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07]
+  models: ["4340", "4340", "4340", "4340", "4340", "4340", "4310"]
