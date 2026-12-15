@@ -226,16 +226,18 @@
     </template>
 
     <template id="manip-command">
-      <section class="manip-command-panel">
-        <div class="manip-enable-row">
-          <label>Arm</label>
-          <button id="manip-enable-pill" class="enable-pill" data-state="disabled">
-            Disabled
-          </button>
+      <fieldset class="manip-command-panel qt-panel">
+        <legend>Manipulator</legend>
+
+        <div class="qt-action-grid">
+          <button id="manip-enable-btn" class="qt-action-btn">Enable</button>
+          <button id="manip-disable-btn" class="qt-action-btn">Disable</button>
+          <button id="manip-home-btn" class="qt-action-btn">Home</button>
+          <button id="manip-deploy-btn" class="qt-action-btn">Deploy</button>
         </div>
 
-        <label>Command</label>
-        <div class="command-mode-row">
+        <div class="qt-row">
+          <label for="manip-mode-select">Mode:</label>
           <select id="manip-mode-select">
             <option value="joint_pos">Joint Position</option>
             <option value="joint_vel">Joint Velocity</option>
@@ -244,59 +246,32 @@
           </select>
         </div>
 
-        <section class="joint-pos-panel" data-mode-panel="joint_pos">
-          <div id="joint-pos-rows" class="joint-rows"></div>
-        </section>
+        <fieldset class="qt-group joint-pos-panel" data-mode-panel="joint_pos">
+          <legend>Joint Position</legend>
+          <div id="joint-pos-rows" class="qt-form"></div>
+        </fieldset>
 
-        <section class="joint-vel-panel" data-mode-panel="joint_vel">
-          <div id="joint-vel-rows" class="joint-rows"></div>
-        </section>
+        <fieldset class="qt-group joint-vel-panel" data-mode-panel="joint_vel">
+          <legend>Joint Velocity</legend>
+          <div id="joint-vel-rows" class="qt-form"></div>
+        </fieldset>
 
-        <section class="task-pos-panel" data-mode-panel="task_pos">
-          <div class="task-axis-row">
-            <label for="task-pos-x">x (m):</label>
-            <input id="task-pos-x" type="number" value="0" step="0.005" />
-          </div>
-          <div class="task-axis-row">
-            <label for="task-pos-y">y (m):</label>
-            <input id="task-pos-y" type="number" value="0" step="0.005" />
-          </div>
-          <div class="task-axis-row">
-            <label for="task-pos-z">z (m):</label>
-            <input id="task-pos-z" type="number" value="0" step="0.005" />
-          </div>
-          <div class="task-axis-row">
-            <label for="task-pos-roll">roll (rad):</label>
-            <input id="task-pos-roll" type="number" value="0" step="0.01" />
-          </div>
-          <div class="task-axis-row">
-            <label for="task-pos-pitch">pitch (rad):</label>
-            <input id="task-pos-pitch" type="number" value="0" step="0.01" />
-          </div>
-          <div class="task-axis-row">
-            <label for="task-pos-yaw">yaw (rad):</label>
-            <input id="task-pos-yaw" type="number" value="0" step="0.01" />
-          </div>
-        </section>
+        <fieldset class="qt-group task-pos-panel" data-mode-panel="task_pos">
+          <legend>Task Position</legend>
+          <div id="task-pos-rows" class="qt-form"></div>
+        </fieldset>
 
-        <section class="task-vel-panel" data-mode-panel="task_vel">
-          <div id="task-vel-rows" class="joint-rows"></div>
-        </section>
+        <fieldset class="qt-group task-vel-panel" data-mode-panel="task_vel">
+          <legend>Task Velocity</legend>
+          <div id="task-vel-rows" class="qt-form"></div>
+        </fieldset>
 
-        <div class="gripper-row">
+        <div class="qt-row qt-gripper-row">
           <label for="gripper-cmd">Gripper:</label>
-          <input
-            id="gripper-cmd"
-            type="range"
-            value="0"
-            min="0"
-            max="1"
-            step="0.001"
-            disabled
-          />
-          <span id="gripper-value">—</span>
+          <input id="gripper-cmd" type="range" min="0" max="1" step="0.001" value="0" disabled />
+          <span id="gripper-value" class="qt-value">—</span>
         </div>
-      </section>
+      </fieldset>
     </template>
   </body>
 </html>

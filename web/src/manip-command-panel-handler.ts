@@ -5,15 +5,28 @@
 // CommandHandler is silently dropped unless arm/enable has been sent true -
 // see CommandHandler::handleWaypoint/gripperPosWaypointCallback).
 //
+// Styled (see the .qt-* rules in style.css) to read like a native C++ Qt
+// Widgets panel - QGroupBox-bordered sections, a QFormLayout-style label +
+// control row shape, and plain QSpinBox/QSlider/QComboBox/QCheckBox
+// equivalents - plain <input>/<select>/<fieldset> elements, no component
+// library.
+//
+// Every axis in every mode (Joint Position/Velocity, Task Position/
+// Velocity) uses the same row shape: a slider paired with a spinbox that
+// mirror each other (see makeSliderSpinboxRow) - dragging the slider
+// updates the spinbox and vice versa, and either one publishes a waypoint.
+//
 // Joint names/limits aren't known until arm/joint_limits arrives, so the
 // per-joint rows (Joint Position/Velocity) are built dynamically the first
 // time that topic delivers a message; Task Position/Velocity and the
 // gripper row are fixed-shape and built eagerly.
 //
-// Every mode's inputs are kept synced to live telemetry continuously,
-// regardless of which mode is visually active (same dirty-tracking idea as
-// CommandPanelHandler's SyncedVec3Fields), so switching modes never reveals
-// a stale snapshot and never causes a stray waypoint to fire.
+// Joint Position and Task Position are kept synced to live telemetry
+// continuously, regardless of which mode is visually active (same
+// dirty-tracking idea as CommandPanelHandler's SyncedVec3Fields), so
+// switching modes never reveals a stale snapshot. Joint/Task Velocity show
+// the commanded value, not telemetry - there's no meaningful "live value"
+// to resync them to between edits.
 
 import type { Handler } from "./handler";
 import type { RosClient } from "./ros";
@@ -62,8 +75,23 @@ const ARM_GRIPPER_WP_TYPE = "autobot_msgs/msg/JointPositionWaypoint";
 const JOINT_TOLERANCE = 0.01; // rad
 const GRIPPER_TOLERANCE = 0.002; // m
 const TASK_POS_TOLERANCE = [0.005, 0.005, 0.005, 0.02, 0.02, 0.02]; // xyz (m), rpy (rad)
-const LINEAR_JOG_MPS = 0.05;
-const ANGULAR_JOG_RADPS = 0.2;
+
+const JOINT_POS_STEP = 0.005; // rad, per spinbox click
+
+const JOINT_VEL_STEP_RADPS = 0.0044; // ~0.25 deg/s, per spinbox click
+
+const TASK_POS_LINEAR_STEP = 0.005; // m, per spinbox click
+const TASK_POS_ANGULAR_STEP = 0.01; // rad, per spinbox click
+// Task position has no real hardware limit (unlike joint position, which
+// gets its slider range from arm/joint_limits) - these are just generous
+// workspace bounds so the slider has somewhere to go.
+const TASK_POS_LINEAR_RANGE_M = 1.5;
+const TASK_POS_ANGULAR_RANGE_RAD = Math.PI;
+
+const TASK_VEL_LINEAR_STEP_MPS = 0.05; // per spinbox click
+const TASK_VEL_ANGULAR_STEP_RADPS = 0.0044; // ~0.25 deg/s, per spinbox click
+const TASK_VEL_LINEAR_MAX_MPS = 0.5;
+const TASK_VEL_ANGULAR_MAX_RADPS = 2.0;
 
 type Axis6 = "x" | "y" | "z" | "roll" | "pitch" | "yaw";
 const AXIS6: Axis6[] = ["x", "y", "z", "roll", "pitch", "yaw"];
@@ -139,84 +167,77 @@ class SyncedInput {
   }
 }
 
-// Press-and-hold jog button - sends the velocity goal exactly once on press
-// and once (zero) on release, NOT on a repeating interval: CommandHandler
-// treats every incoming waypoint as brand new and fully reinitializes the
-// Ruckig trajectory from scratch (Manipulator::setGoalWaypoint's default
-// aResetState=true), discarding whatever ramp was already in progress. The
-// control loop re-evaluates the executor every tick on its own, so a single
-// send is all that's needed for the velocity to actually ramp up and hold;
-// resending periodically (as CommandPanelHandler's thruster fire pattern
-// does for the vehicle's non-trajectory controller) only restarts the ramp
-// forever and the joint never visibly moves.
-class JogFire {
-  #pendingZero: (() => void) | null = null;
-
-  start(fire: () => void, zero: () => void): void {
-    this.stop();
-    fire();
-    this.#pendingZero = zero;
-  }
-
-  stop(): void {
-    const zero = this.#pendingZero;
-    this.#pendingZero = null;
-    zero?.();
-  }
-}
-
-function makeJogRow(
-  label: string,
-  fire: JogFire,
-  onJog: (direction: 1 | -1) => void,
-  onZero: () => void,
-): { row: HTMLElement; valueEl: HTMLElement } {
+function makeRow(label: string, ...controls: HTMLElement[]): HTMLElement {
   const row = document.createElement("div");
-  row.className = "jog-row";
-
+  row.className = "qt-row";
   const labelEl = document.createElement("label");
   labelEl.textContent = label;
+  row.append(labelEl, ...controls);
+  return row;
+}
 
-  const minusBtn = document.createElement("button");
-  minusBtn.className = "btn-warning";
-  minusBtn.textContent = "-";
+function makeSpinbox(step: number, min: number, max: number): HTMLInputElement {
+  const input = document.createElement("input");
+  input.type = "number";
+  input.className = "qt-spinbox";
+  input.min = String(min);
+  input.max = String(max);
+  input.step = String(step);
+  input.value = "0.000";
+  return input;
+}
 
-  const plusBtn = document.createElement("button");
-  plusBtn.className = "btn-warning";
-  plusBtn.textContent = "+";
+// The one row shape every axis in every mode uses: a slider and a spinbox
+// that mirror each other - dragging the slider updates the spinbox and
+// vice versa, and either control firing "input" calls onInput(). The
+// slider is the canonical SyncedInput (telemetry sync target, for modes
+// that have telemetry to sync to); the spinbox just follows it.
+function makeSliderSpinboxRow(
+  label: string,
+  min: number,
+  max: number,
+  step: number,
+  onInput: () => void,
+): { row: HTMLElement; synced: SyncedInput; sliderEl: HTMLInputElement } {
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = String(min);
+  slider.max = String(max);
+  slider.step = String(step);
+  slider.value = "0";
 
-  const valueEl = document.createElement("span");
-  valueEl.className = "jog-value";
-  valueEl.textContent = "0.000";
+  const spinbox = makeSpinbox(step, min, max);
 
-  for (const [btn, dir] of [
-    [minusBtn, -1],
-    [plusBtn, 1],
-  ] as [HTMLButtonElement, 1 | -1][]) {
-    btn.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      fire.start(
-        () => onJog(dir),
-        () => onZero(),
-      );
-    });
-    btn.addEventListener("pointerup", () => fire.stop());
-    btn.addEventListener("pointerleave", () => fire.stop());
-  }
+  const synced = new SyncedInput(slider, () => {
+    spinbox.value = synced.value.toFixed(3);
+    onInput();
+  });
 
-  row.append(labelEl, minusBtn, valueEl, plusBtn);
-  return { row, valueEl };
+  spinbox.addEventListener("input", () => {
+    // Range inputs clamp their own value to [min, max] on assignment -
+    // reuse that instead of reimplementing clamping here.
+    slider.value = spinbox.value;
+    synced.dirty = true;
+    spinbox.value = slider.valueAsNumber.toFixed(3);
+    onInput();
+  });
+
+  return { row: makeRow(label, slider, spinbox), synced, sliderEl: slider };
 }
 
 export class ManipCommandPanel implements Handler {
   #ros: RosClient;
 
-  #enablePill: HTMLButtonElement;
+  #enableBtn: HTMLButtonElement;
+  #disableBtn: HTMLButtonElement;
+  #homeBtn: HTMLButtonElement;
+  #deployBtn: HTMLButtonElement;
   #modeSelect: HTMLSelectElement;
   #modePanels: HTMLElement[];
 
   #jointPosRowsEl: HTMLElement;
   #jointVelRowsEl: HTMLElement;
+  #taskPosRowsEl: HTMLElement;
   #taskVelRowsEl: HTMLElement;
 
   #gripperSlider: SyncedInput;
@@ -229,19 +250,26 @@ export class ManipCommandPanel implements Handler {
   #jointUpper: number[] = [];
   #jointVelLimit: number[] = [];
   #jointPosSliders: SyncedInput[] = [];
-  #jointVelValueEls: HTMLElement[] = [];
+  #jointPosSliderEls: HTMLInputElement[] = [];
+  #jointVelSliders: SyncedInput[] = [];
 
   #taskPos: Record<Axis6, SyncedInput>;
-  #taskVelValueEls: Record<Axis6, HTMLElement> | null = null;
+  #taskPosSliderEls: Record<Axis6, HTMLInputElement>;
+  #taskVel: Record<Axis6, SyncedInput> | null = null;
 
   #latestState: ManipHardwareState | undefined;
-  #fire = new JogFire();
 
   constructor(ros: RosClient, root: ParentNode) {
     this.#ros = ros;
 
-    this.#enablePill = must<HTMLButtonElement>(root, "#manip-enable-pill");
-    this.#enablePill.addEventListener("click", this.#onToggleEnable);
+    this.#enableBtn = must<HTMLButtonElement>(root, "#manip-enable-btn");
+    this.#enableBtn.addEventListener("click", this.#onEnableClick);
+    this.#disableBtn = must<HTMLButtonElement>(root, "#manip-disable-btn");
+    this.#disableBtn.addEventListener("click", this.#onDisableClick);
+    this.#homeBtn = must<HTMLButtonElement>(root, "#manip-home-btn");
+    this.#homeBtn.addEventListener("click", this.#onHomeClick);
+    this.#deployBtn = must<HTMLButtonElement>(root, "#manip-deploy-btn");
+    this.#deployBtn.addEventListener("click", this.#onDeployClick);
 
     this.#modeSelect = must<HTMLSelectElement>(root, "#manip-mode-select");
     this.#modePanels = Array.from(
@@ -252,18 +280,12 @@ export class ManipCommandPanel implements Handler {
 
     this.#jointPosRowsEl = must<HTMLElement>(root, "#joint-pos-rows");
     this.#jointVelRowsEl = must<HTMLElement>(root, "#joint-vel-rows");
+    this.#taskPosRowsEl = must<HTMLElement>(root, "#task-pos-rows");
     this.#taskVelRowsEl = must<HTMLElement>(root, "#task-vel-rows");
 
-    const taskPosEl = (axis: Axis6) =>
-      must<HTMLInputElement>(root, `#task-pos-${axis}`);
-    this.#taskPos = {
-      x: new SyncedInput(taskPosEl("x"), this.#onTaskPositionInput),
-      y: new SyncedInput(taskPosEl("y"), this.#onTaskPositionInput),
-      z: new SyncedInput(taskPosEl("z"), this.#onTaskPositionInput),
-      roll: new SyncedInput(taskPosEl("roll"), this.#onTaskPositionInput),
-      pitch: new SyncedInput(taskPosEl("pitch"), this.#onTaskPositionInput),
-      yaw: new SyncedInput(taskPosEl("yaw"), this.#onTaskPositionInput),
-    };
+    const { synced: taskPos, sliderEls: taskPosSliderEls } = this.#buildTaskPosRows();
+    this.#taskPos = taskPos;
+    this.#taskPosSliderEls = taskPosSliderEls;
 
     this.#gripperSlider = new SyncedInput(
       must<HTMLInputElement>(root, "#gripper-cmd"),
@@ -284,61 +306,71 @@ export class ManipCommandPanel implements Handler {
 
   update(): void {}
 
-  dispose(): void {
-    this.#fire.stop();
-  }
-
   #onModeChange = (): void => {
-    this.#fire.stop();
     const mode = this.#modeSelect.value;
     for (const panel of this.#modePanels) {
       panel.style.display = panel.dataset.modePanel === mode ? "" : "none";
     }
   };
 
-  #onToggleEnable = (): void => {
-    const currentlyDisabled =
-      (this.#latestState?.state ?? ManipHardwareState_DISABLED) ===
-      ManipHardwareState_DISABLED;
-    const msg: Enable = { enabled: currentlyDisabled };
+  #onEnableClick = (): void => {
+    const msg: Enable = { enabled: true };
     this.#ros.publish(ARM_ENABLE_TOPIC, ARM_ENABLE_TYPE, msg);
+  };
+
+  #onDisableClick = (): void => {
+    const msg: Enable = { enabled: false };
+    this.#ros.publish(ARM_ENABLE_TOPIC, ARM_ENABLE_TYPE, msg);
+  };
+
+  // TODO: neither preset is wired to a backend action yet - there is no
+  // topic/service today that moves the arm to a named pose. See
+  // Manipulator::sendToPose/mArmPoseMap (autobot_manip_controller) - it's
+  // declared but never called and never populated from
+  // ManipConfigManager::Config's deployPos/stowPos.
+  #onHomeClick = (): void => {
+    console.warn("Home: not wired to a backend action yet");
+  };
+
+  #onDeployClick = (): void => {
+    console.warn("Deploy: not wired to a backend action yet");
   };
 
   #onHardwareState = (msg: ManipHardwareState): void => {
     this.#latestState = msg;
 
     const disabled = msg.state === ManipHardwareState_DISABLED;
-    this.#enablePill.dataset.state = disabled ? "disabled" : "enabled";
-    this.#enablePill.textContent = disabled ? "Disabled" : "Enabled";
+    this.#enableBtn.disabled = !disabled;
+    this.#disableBtn.disabled = disabled;
+    this.#homeBtn.disabled = disabled;
+    this.#deployBtn.disabled = disabled;
 
     // Full kinematic array is [base..., arm...]; ctrl/arm joints are always
     // the tail of it, same offset ManipConfigManager::Config::ctrlOffset
     // applies server-side - recovered here from the two known lengths
     // rather than needing a dedicated field on arm/joint_limits.
     const offset = Math.max(0, msg.position.length - this.#jointNames.length);
-    this.#jointPosSliders.forEach((s, i) => s.sync(msg.position[offset + i] ?? 0));
-    this.#jointVelValueEls.forEach(
-      (el, i) => (el.textContent = (msg.velocity[offset + i] ?? 0).toFixed(3)),
-    );
+    this.#jointPosSliders.forEach((s, i) => {
+      s.sync(msg.position[offset + i] ?? 0);
+      if (!s.dirty) this.#jointPosSliderEls[i].value = s.el.value;
+    });
+    // Joint/task velocity boxes show the commanded value, not telemetry -
+    // nothing to sync here.
 
     const rpy = quaternionToRPY(msg.task_pose.orientation);
-    this.#taskPos.x.sync(msg.task_pose.position.x);
-    this.#taskPos.y.sync(msg.task_pose.position.y);
-    this.#taskPos.z.sync(msg.task_pose.position.z);
-    this.#taskPos.roll.sync(rpy.roll);
-    this.#taskPos.pitch.sync(rpy.pitch);
-    this.#taskPos.yaw.sync(rpy.yaw);
-
-    if (this.#taskVelValueEls) {
-      const t = msg.task_velocity;
-      this.#taskVelValueEls.x.textContent = t.linear.x.toFixed(3);
-      this.#taskVelValueEls.y.textContent = t.linear.y.toFixed(3);
-      this.#taskVelValueEls.z.textContent = t.linear.z.toFixed(3);
-      this.#taskVelValueEls.roll.textContent = t.angular.x.toFixed(3);
-      this.#taskVelValueEls.pitch.textContent = t.angular.y.toFixed(3);
-      this.#taskVelValueEls.yaw.textContent = t.angular.z.toFixed(3);
-    }
+    this.#syncTaskPos("x", msg.task_pose.position.x);
+    this.#syncTaskPos("y", msg.task_pose.position.y);
+    this.#syncTaskPos("z", msg.task_pose.position.z);
+    this.#syncTaskPos("roll", rpy.roll);
+    this.#syncTaskPos("pitch", rpy.pitch);
+    this.#syncTaskPos("yaw", rpy.yaw);
   };
+
+  #syncTaskPos(axis: Axis6, value: number): void {
+    const synced = this.#taskPos[axis];
+    synced.sync(value);
+    if (!synced.dirty) this.#taskPosSliderEls[axis].value = synced.el.value;
+  }
 
   #onGripperTelemetry = (msg: ManipHardwareTelemetry): void => {
     if (this.#gripperOpen.length === 0) return;
@@ -375,47 +407,72 @@ export class ManipCommandPanel implements Handler {
 
   #buildJointPosRows(): void {
     this.#jointPosRowsEl.innerHTML = "";
+    this.#jointPosSliderEls = [];
     this.#jointPosSliders = this.#jointNames.map((name, i) => {
-      const row = document.createElement("div");
-      row.className = "joint-slider-row";
-
-      const label = document.createElement("label");
-      label.textContent = `${name}:`;
-
-      const input = document.createElement("input");
-      input.type = "range";
-      input.min = String(this.#jointLower[i] ?? -3.14);
-      input.max = String(this.#jointUpper[i] ?? 3.14);
-      input.step = "0.005";
-      input.value = "0";
-
-      const valueEl = document.createElement("span");
-      valueEl.className = "joint-value";
-
-      const synced = new SyncedInput(input, () => {
-        valueEl.textContent = synced.value.toFixed(3);
-        this.#sendJointPosition();
-      });
-      valueEl.textContent = "0.000";
-
-      row.append(label, input, valueEl);
+      const lower = this.#jointLower[i] ?? -3.14;
+      const upper = this.#jointUpper[i] ?? 3.14;
+      const { row, synced, sliderEl } = makeSliderSpinboxRow(
+        `${name}:`,
+        lower,
+        upper,
+        JOINT_POS_STEP,
+        this.#sendJointPosition,
+      );
       this.#jointPosRowsEl.appendChild(row);
+      this.#jointPosSliderEls.push(sliderEl);
       return synced;
     });
   }
 
   #buildJointVelRows(): void {
     this.#jointVelRowsEl.innerHTML = "";
-    this.#jointVelValueEls = this.#jointNames.map((name, i) => {
-      const { row, valueEl } = makeJogRow(
+    this.#jointVelSliders = this.#jointNames.map((name, i) => {
+      const limit = this.#jointVelLimit[i] ?? 0;
+      const { row, synced } = makeSliderSpinboxRow(
         `${name}:`,
-        this.#fire,
-        (direction) => this.#sendJointVelocity(i, direction),
-        () => this.#sendJointVelocity(null, 0),
+        -limit,
+        limit,
+        JOINT_VEL_STEP_RADPS,
+        this.#sendJointVelocity,
       );
       this.#jointVelRowsEl.appendChild(row);
-      return valueEl;
+      return synced;
     });
+  }
+
+  #buildTaskPosRows(): {
+    synced: Record<Axis6, SyncedInput>;
+    sliderEls: Record<Axis6, HTMLInputElement>;
+  } {
+    const labels: Record<Axis6, string> = {
+      x: "x (m):",
+      y: "y (m):",
+      z: "z (m):",
+      roll: "roll (rad):",
+      pitch: "pitch (rad):",
+      yaw: "yaw (rad):",
+    };
+    const synced: Partial<Record<Axis6, SyncedInput>> = {};
+    const sliderEls: Partial<Record<Axis6, HTMLInputElement>> = {};
+    for (const axis of AXIS6) {
+      const isLinear = axis === "x" || axis === "y" || axis === "z";
+      const step = isLinear ? TASK_POS_LINEAR_STEP : TASK_POS_ANGULAR_STEP;
+      const range = isLinear ? TASK_POS_LINEAR_RANGE_M : TASK_POS_ANGULAR_RANGE_RAD;
+      const { row, synced: s, sliderEl } = makeSliderSpinboxRow(
+        labels[axis],
+        -range,
+        range,
+        step,
+        this.#onTaskPositionInput,
+      );
+      this.#taskPosRowsEl.appendChild(row);
+      synced[axis] = s;
+      sliderEls[axis] = sliderEl;
+    }
+    return {
+      synced: synced as Record<Axis6, SyncedInput>,
+      sliderEls: sliderEls as Record<Axis6, HTMLInputElement>,
+    };
   }
 
   #buildTaskVelRows(): void {
@@ -427,18 +484,22 @@ export class ManipCommandPanel implements Handler {
       pitch: "pitch (rad/s):",
       yaw: "yaw (rad/s):",
     };
-    const valueEls: Partial<Record<Axis6, HTMLElement>> = {};
+    const synced: Partial<Record<Axis6, SyncedInput>> = {};
     for (const axis of AXIS6) {
-      const { row, valueEl } = makeJogRow(
+      const isLinear = axis === "x" || axis === "y" || axis === "z";
+      const step = isLinear ? TASK_VEL_LINEAR_STEP_MPS : TASK_VEL_ANGULAR_STEP_RADPS;
+      const max = isLinear ? TASK_VEL_LINEAR_MAX_MPS : TASK_VEL_ANGULAR_MAX_RADPS;
+      const { row, synced: s } = makeSliderSpinboxRow(
         labels[axis],
-        this.#fire,
-        (direction) => this.#sendTaskVelocity(axis, direction),
-        () => this.#sendTaskVelocity(null, 0),
+        -max,
+        max,
+        step,
+        this.#sendTaskVelocity,
       );
       this.#taskVelRowsEl.appendChild(row);
-      valueEls[axis] = valueEl;
+      synced[axis] = s;
     }
-    this.#taskVelValueEls = valueEls as Record<Axis6, HTMLElement>;
+    this.#taskVel = synced as Record<Axis6, SyncedInput>;
   }
 
   #sendJointPosition = (): void => {
@@ -450,19 +511,14 @@ export class ManipCommandPanel implements Handler {
     this.#ros.publish(ARM_JOINT_POS_WP_TOPIC, ARM_JOINT_POS_WP_TYPE, msg);
   };
 
-  #sendJointVelocity(activeIndex: number | null, direction: number): void {
-    const n = this.#jointNames.length;
-    if (n === 0) return;
-    const velocities = new Array(n).fill(0);
-    if (activeIndex !== null) {
-      velocities[activeIndex] = direction * (this.#jointVelLimit[activeIndex] ?? 0);
-    }
+  #sendJointVelocity = (): void => {
+    if (this.#jointVelSliders.length === 0) return;
     const msg: JointVelocityWaypoint = {
-      velocities,
-      tolerances: new Array(n).fill(JOINT_TOLERANCE),
+      velocities: this.#jointVelSliders.map((s) => s.value),
+      tolerances: this.#jointVelSliders.map(() => JOINT_TOLERANCE),
     };
     this.#ros.publish(ARM_JOINT_VEL_WP_TOPIC, ARM_JOINT_VEL_WP_TYPE, msg);
-  }
+  };
 
   #onTaskPositionInput = (): void => {
     const roll = this.#taskPos.roll.value;
@@ -491,36 +547,23 @@ export class ManipCommandPanel implements Handler {
     this.#ros.publish(ARM_TASK_POS_WP_TOPIC, ARM_TASK_POS_WP_TYPE, msg);
   };
 
-  #sendTaskVelocity(axis: Axis6 | null, direction: number): void {
-    const goal = zeroTwist();
-    if (axis !== null) {
-      const speed =
-        axis === "x" || axis === "y" || axis === "z" ? LINEAR_JOG_MPS : ANGULAR_JOG_RADPS;
-      const value = direction * speed;
-      switch (axis) {
-        case "x":
-          goal.linear.x = value;
-          break;
-        case "y":
-          goal.linear.y = value;
-          break;
-        case "z":
-          goal.linear.z = value;
-          break;
-        case "roll":
-          goal.angular.x = value;
-          break;
-        case "pitch":
-          goal.angular.y = value;
-          break;
-        case "yaw":
-          goal.angular.z = value;
-          break;
-      }
-    }
+  #sendTaskVelocity = (): void => {
+    if (!this.#taskVel) return;
+    const goal: Twist = {
+      linear: {
+        x: this.#taskVel.x.value,
+        y: this.#taskVel.y.value,
+        z: this.#taskVel.z.value,
+      },
+      angular: {
+        x: this.#taskVel.roll.value,
+        y: this.#taskVel.pitch.value,
+        z: this.#taskVel.yaw.value,
+      },
+    };
     const msg: TaskVelocityWaypoint = { goal, tolerance: zeroTwist() };
     this.#ros.publish(ARM_TASK_VEL_WP_TOPIC, ARM_TASK_VEL_WP_TYPE, msg);
-  }
+  };
 
   #onGripperInput = (): void => {
     // gripperPosWaypointCallback rejects any message whose size doesn't

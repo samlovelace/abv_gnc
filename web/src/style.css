@@ -380,101 +380,184 @@ input[type="range"] {
   pointer-events: none; /* clicks pass through to the image */
 }
 
-.manip-command-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+/* ---------------------------------------------------------------------
+   "Qt Widgets" skin for the manip command panel - the classic Qt Fusion
+   Dark palette (QGroupBox borders+legend, QSpinBox/QComboBox/QSlider/
+   QCheckBox equivalents): #353535 window, #232323 input "base" fields,
+   #2a82da accent - reads as an embedded native desktop panel rather than
+   a web control, while still fitting this app's overall dark theme.
+   --------------------------------------------------------------------- */
+
+.qt-panel {
   width: 320px;
-}
-
-.manip-command-panel > label {
-  color: #9a9ba0;
+  margin: 0;
+  background: #353535;
+  color: #e8e8e8;
+  border: 1px solid #1e1e1e;
+  border-radius: 3px;
+  padding: 10px 12px 12px;
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
   font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color-scheme: dark; /* native spin arrows, checkbox, and select popup follow suit */
 }
 
-.manip-enable-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.enable-pill {
-  border: none;
-  border-radius: 999px;
-  padding: 6px 18px;
-  font-size: 14px;
+.qt-panel legend,
+.qt-group legend {
+  padding: 0 4px;
   font-weight: 600;
-  cursor: pointer;
-  color: white;
+  color: #e8e8e8;
 }
 
-.enable-pill[data-state="disabled"] {
-  background-color: #7f1d1d;
+.qt-group {
+  border: 1px solid #5c5c5c;
+  border-radius: 3px;
+  margin: 8px 0 0;
+  padding: 6px 10px 10px;
 }
 
-.enable-pill[data-state="disabled"]:hover {
-  background-color: #991b1b;
-}
-
-.enable-pill[data-state="enabled"] {
-  background-color: #166534;
-}
-
-.enable-pill[data-state="enabled"]:hover {
-  background-color: #15803d;
-}
-
-.joint-rows {
+.qt-form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
-.joint-slider-row {
-  display: grid;
-  grid-template-columns: max-content 1fr max-content;
+.qt-row {
+  display: flex;
   align-items: center;
   gap: 8px;
+  margin: 4px 0;
 }
 
-.joint-slider-row label,
-.jog-row label {
+.qt-row label {
   min-width: 70px;
+  flex-shrink: 0;
 }
 
-.joint-value,
-.jog-value {
-  font-family: monospace;
-  min-width: 56px;
-  text-align: right;
-}
-
-.jog-row {
+/* Enable/Disable/Home/Deploy - large, chunky action buttons matching
+   #stop-btn's footprint (padding + font-size), laid out 2x2 so they still
+   fit the panel's 320px width. Greying out is just the native `disabled`
+   attribute/:disabled state - whichever of Enable/Disable doesn't apply to
+   the arm's current state, and Home/Deploy whenever the arm is disabled. */
+.qt-action-grid {
   display: grid;
-  grid-template-columns: max-content max-content 1fr max-content;
-  align-items: center;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
+  margin: 4px 0 10px;
 }
 
-.jog-row button {
-  width: 32px;
+.qt-action-btn {
+  padding: 16px 8px;
+  font-size: 16px;
+  font-weight: 600;
+  font-family: inherit;
+  color: #e8e8e8;
+  background: linear-gradient(#5a5a5a, #3f3f3f);
+  border: 1px solid #2a2a2a;
+  border-radius: 4px;
+  cursor: pointer;
 }
 
-.task-axis-row {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  align-items: center;
-  gap: 8px 12px;
+.qt-action-btn:hover:not(:disabled) {
+  background: linear-gradient(#6a6a6a, #4a4a4a);
 }
 
-.gripper-row {
-  display: grid;
-  grid-template-columns: max-content 1fr max-content;
-  align-items: center;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid #3a3b40;
+.qt-action-btn:active:not(:disabled) {
+  background: linear-gradient(#3a3a3a, #2a2a2a);
+}
+
+.qt-action-btn:disabled {
+  color: #7a7a7a;
+  background: #3a3a3a;
+  border-color: #2a2a2a;
+  cursor: not-allowed;
+}
+
+.qt-value {
+  min-width: 50px;
+  text-align: right;
+  font-family: "Consolas", "Courier New", monospace;
+}
+
+/* QSpinBox equivalent */
+input.qt-spinbox {
+  width: 90px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  text-align: right;
+  background: #232323;
+  border: 1px solid #5c5c5c;
+  border-radius: 2px;
+  padding: 2px 4px;
+  font-family: inherit;
+  font-size: 12px;
+  color: #e8e8e8;
+}
+
+input.qt-spinbox:focus {
+  outline: 1px solid #2a82da;
+  outline-offset: -1px;
+}
+
+/* QComboBox equivalent */
+.qt-panel select {
+  flex: 1;
+  background: linear-gradient(#454545, #353535);
+  border: 1px solid #5c5c5c;
+  border-radius: 2px;
+  padding: 2px 4px;
+  font-family: inherit;
+  font-size: 12px;
+  color: #e8e8e8;
+}
+
+/* QCheckBox equivalent - native rendering (via color-scheme: dark above)
+   already reads as a dark-mode toolkit widget; just size it consistently
+   with the rest of the row. */
+.qt-panel input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* QSlider equivalent - flat groove + rectangular handle instead of the
+   browser's default rounded thumb. */
+.qt-row input[type="range"] {
+  flex: 1;
+  appearance: none;
+  -webkit-appearance: none;
+  height: 4px;
+  background: #232323;
+  border: 1px solid #5c5c5c;
+  border-radius: 2px;
+}
+
+.qt-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 18px;
+  background: linear-gradient(#808080, #5a5a5a);
+  border: 1px solid #2a2a2a;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.qt-row input[type="range"]::-moz-range-track {
+  height: 4px;
+  background: #232323;
+  border: 1px solid #5c5c5c;
+  border-radius: 2px;
+}
+
+.qt-row input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 18px;
+  background: linear-gradient(#808080, #5a5a5a);
+  border: 1px solid #2a2a2a;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.qt-gripper-row {
+  padding-top: 10px;
+  border-top: 1px solid #5c5c5c;
 }
