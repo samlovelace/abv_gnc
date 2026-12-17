@@ -222,7 +222,47 @@
       <section class="camera-view">
         <img id="camera" alt="MuJoCo Camera" />
         <canvas id="camera-overlay"></canvas>
+        <canvas id="calibration-axes-overlay"></canvas>
       </section>
+    </template>
+
+    <template id="panel-calibration">
+      <fieldset class="calibration-panel qt-panel">
+        <legend>Hand-Eye Calibration</legend>
+
+        <div class="qt-action-grid">
+          <button id="calibration-start-btn" class="qt-action-btn">
+            Start
+          </button>
+        </div>
+
+        <div class="qt-row">
+          <label for="calibration-num-samples">Samples:</label>
+          <input
+            type="number"
+            id="calibration-num-samples"
+            value="10"
+            min="1"
+            max="100"
+            step="1"
+          />
+        </div>
+
+        <div class="qt-group">
+          <div class="qt-row">
+            <label>State:</label>
+            <span id="calibration-state" class="qt-value">—</span>
+          </div>
+          <div class="qt-row">
+            <label>Sample:</label>
+            <span id="calibration-progress" class="qt-value">—</span>
+          </div>
+          <div class="qt-row">
+            <label>Message:</label>
+            <span id="calibration-message" class="qt-value">—</span>
+          </div>
+        </div>
+      </fieldset>
     </template>
 
     <template id="manip-command">
@@ -268,7 +308,15 @@
 
         <div class="qt-row qt-gripper-row">
           <label for="gripper-cmd">Gripper:</label>
-          <input id="gripper-cmd" type="range" min="0" max="1" step="0.001" value="0" disabled />
+          <input
+            id="gripper-cmd"
+            type="range"
+            min="0"
+            max="1"
+            step="0.001"
+            value="0"
+            disabled
+          />
           <span id="gripper-value" class="qt-value">—</span>
         </div>
       </fieldset>

@@ -6,6 +6,7 @@ import { TableInteractionHandler } from "./table-interaction-handler";
 import { CommandPanelHandler } from "./command-panel-handler";
 import { ImageHandler } from "./image-handler";
 import { ManipCommandPanel } from "./manip-command-panel-handler";
+import { CalibrationPanelHandler } from "./calibration-panel-handler";
 
 // The fixed set of panel kinds a robot's panels.json may name. Each one maps
 // to exactly one <template> in index.html and one Handler class - robots
@@ -31,6 +32,22 @@ function mountInMainLayout(content: DocumentFragment): void {
 
 function mountInRightColumn(content: DocumentFragment): void {
   document.querySelector(".right-column")!.appendChild(content);
+}
+
+// manip-command-panel and calibration stack in a shared column so
+// calibration fills the dead space below the (fixed-width, often
+// shorter-than-its-neighbors) manip command panel instead of floating in
+// its own flex row item. Created lazily on first use and left in panels.json
+// order, same as .right-column's command/policy stacking.
+function mountInManipColumn(content: DocumentFragment): void {
+  const mainLayout = document.querySelector(".main-layout")!;
+  let column = mainLayout.querySelector<HTMLElement>(".manip-column");
+  if (!column) {
+    column = document.createElement("div");
+    column.className = "manip-column";
+    mainLayout.insertBefore(column, mainLayout.querySelector(".right-column"));
+  }
+  column.appendChild(content);
 }
 
 export const PANEL_REGISTRY: Record<string, PanelDef> = {
@@ -61,8 +78,13 @@ export const PANEL_REGISTRY: Record<string, PanelDef> = {
   },
   manipcommand: {
     templateId: "manip-command",
-    mount: mountInMainLayout,
+    mount: mountInManipColumn,
     Handler: ManipCommandPanel,
+  },
+  calibration: {
+    templateId: "panel-calibration",
+    mount: mountInManipColumn,
+    Handler: CalibrationPanelHandler,
   },
 };
 

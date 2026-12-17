@@ -1,0 +1,7 @@
+geometry_msgs/PoseStamped goal_pose
+int32 max_attempts   # random-restart seeds to try if the first (current-state-seeded)
+                      # solve fails or collides. 0 = server default.
+---
+bool success
+string message
+float64[] joint_positions

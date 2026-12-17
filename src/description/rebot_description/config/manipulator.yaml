@@ -6,6 +6,12 @@ urdf_package: rebot_description
 urdf_path: urdf/rebot.urdf
 base_link: rebot_base_link
 end_link: rebot_end_link
+# Last link of the detachable ChArUco calibration mount branch (see
+# rebot.urdf's rebot_calib_target_joint) - pruned from the nominal FK/IK
+# tree and from self-collision checking by default, since the mount is
+# usually not physically attached; KinematicsHandler::solveCalFk() computes
+# FK to it separately when it is.
+cal_end_link: rebot_calib_target_link
 joint_names:
   - joint1
   - joint2

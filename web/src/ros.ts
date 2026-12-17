@@ -1,10 +1,15 @@
 import * as ROSLIB from "roslib";
 
+export interface ActionGoalHandle {
+  cancel(): void;
+}
+
 export class RosClient {
   #ros: ROSLIB.Ros;
   #topics = new Map<string, ROSLIB.Topic>();
   #latest = new Map<string, unknown>();
   #services = new Map<string, ROSLIB.Service>();
+  #actions = new Map<string, ROSLIB.Action>();
 
   constructor(url: string) {
     this.#ros = new ROSLIB.Ros({ url });
@@ -85,5 +90,49 @@ export class RosClient {
         },
       );
     });
+  }
+
+  #getAction(name: string, actionType: string): ROSLIB.Action {
+    let a = this.#actions.get(name);
+
+    if (!a) {
+      a = new ROSLIB.Action({ ros: this.#ros, name, actionType });
+      this.#actions.set(name, a);
+    }
+
+    return a;
+  }
+
+  // ROSLIB.Action (not the legacy, ROS1-actionlib-only ROSLIB.ActionClient)
+  // speaks real ROS2 actions over rosbridge. onFeedback fires for every
+  // feedback message; the returned promise resolves with the result on
+  // success or rejects on failure/cancel. Call .cancel() on the returned
+  // handle to cancel the goal.
+  sendGoal<Goal extends object, Feedback = unknown, Result = unknown>(
+    name: string,
+    actionType: string,
+    goal: Goal,
+    onFeedback?: (feedback: Feedback) => void,
+  ): { handle: ActionGoalHandle; result: Promise<Result> } {
+    const action = this.#getAction(name, actionType);
+    let goalId: string | undefined;
+
+    const result = new Promise<Result>((resolve, reject) => {
+      goalId = action.sendGoal(
+        goal,
+        (res) => resolve(res as Result),
+        onFeedback as ((feedback: unknown) => void) | undefined,
+        (err) => reject(new Error(`action '${name}' failed: ${err}`)),
+      );
+    });
+
+    return {
+      handle: {
+        cancel: () => {
+          if (goalId) action.cancelGoal(goalId);
+        },
+      },
+      result,
+    };
   }
 }

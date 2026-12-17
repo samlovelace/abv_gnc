@@ -1,7 +1,9 @@
 #ifndef MANIP_PLANNER_HANDLER_H
 #define MANIP_PLANNER_HANDLER_H
 
+#include <functional>
 #include <mutex>
+#include <string>
 
 #include <rclcpp/rclcpp.hpp>
 
@@ -9,6 +11,7 @@
 #include "autobot_msgs/msg/pick_plan.hpp"
 #include "autobot_msgs/srv/plan_grasp.hpp"
 #include "autobot_msgs/srv/plan_pick.hpp"
+#include "autobot_msgs/srv/solve_ik.hpp"
 #include "autobot_config/ManipConfigManager.h"
 #include "autobot_manip_common/KinematicsHandler.h"
 #include "autobot_manip_planner/RobotCollisionModel.h"
@@ -24,6 +27,22 @@ public:
 private:
     void planPickCallback(const std::shared_ptr<autobot_msgs::srv::PlanPick::Request> aRequest,
                            std::shared_ptr<autobot_msgs::srv::PlanPick::Response> aResponse);
+
+    void solveIkCallback(const std::shared_ptr<autobot_msgs::srv::SolveIk::Request> aRequest,
+                          std::shared_ptr<autobot_msgs::srv::SolveIk::Response> aResponse);
+
+    void solveCalIkCallback(const std::shared_ptr<autobot_msgs::srv::SolveIk::Request> aRequest,
+                             std::shared_ptr<autobot_msgs::srv::SolveIk::Response> aResponse);
+
+    // Shared retry/collision-check sequence for solveIkCallback/
+    // solveCalIkCallback: try the latest arm/hardware/state as a seed first,
+    // then up to aMaxAttempts (0 = default of 20) uniformly random seeds
+    // within joint limits, returning the first collision-free hit.
+    // aSolveFn is mKinematics.solveIK or mKinematics.solveCalIK, injected so
+    // both callbacks can share this loop.
+    bool solveIkWithRetry(const KDL::Frame& aGoalFrame, int aMaxAttempts,
+                          const std::function<bool(const KDL::JntArray&, const KDL::Frame&, KDL::JntArray&)>& aSolveFn,
+                          KDL::JntArray& aResultOut, std::string& aMessageOut);
 
     void hardwareStateCallback(const autobot_msgs::msg::ManipHardwareState::SharedPtr aMsg);
 
@@ -58,10 +77,9 @@ private:
     rclcpp::Client<autobot_msgs::srv::PlanGrasp>::SharedPtr mPlanGraspClient;
 
     rclcpp::Service<autobot_msgs::srv::PlanPick>::SharedPtr mPlanPickService;
+    rclcpp::Service<autobot_msgs::srv::SolveIk>::SharedPtr mSolveIkService;
+    rclcpp::Service<autobot_msgs::srv::SolveIk>::SharedPtr mSolveCalIkService;
 
-    // Latest arm/hardware/state sample - guarded defensively even though the
-    // subscriber callback and planPickCallback currently both run on
-    // RosTopicManager's single-threaded executor.
     std::mutex mStateMutex;
     autobot_msgs::msg::ManipHardwareState::SharedPtr mLatestState;
 };

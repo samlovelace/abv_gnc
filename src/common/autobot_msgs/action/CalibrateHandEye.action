@@ -1,0 +1,25 @@
+# Goal
+int32 num_samples
+---
+# Result
+bool success
+string message
+geometry_msgs/Pose camera_to_world
+int32 samples_collected
+---
+# Feedback
+uint8 state
+uint8 PLANNING = 0
+uint8 MOVING = 1
+uint8 ACQUIRING_TARGET = 2
+uint8 COMPUTING = 3
+uint8 SUCCEEDED = 4
+uint8 FAILED = 5
+int32 current_sample
+int32 total_samples
+string message
+# Board pose in CAMERA frame for the sample just acquired - lets the web
+# GUI draw an RGB axis triad on the live camera feed without a separate
+# poll. Zeroed/unset on feedback messages where no sample has been
+# acquired yet.
+geometry_msgs/Pose latest_board_pose_camera_frame

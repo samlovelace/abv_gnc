@@ -201,3 +201,38 @@ export interface JointLimits {
 export interface Enable {
   enabled: boolean;
 }
+
+export interface CameraInfo {
+  header: Header;
+  height: number;
+  width: number;
+  distortion_model: string;
+  d: number[];
+  k: number[]; // 3x3 intrinsic matrix, row-major: [fx, 0, cx, 0, fy, cy, 0, 0, 1]
+}
+
+export interface CalibrateHandEyeGoal {
+  num_samples: number;
+}
+
+export const CalibrateHandEyeFeedback_PLANNING = 0;
+export const CalibrateHandEyeFeedback_MOVING = 1;
+export const CalibrateHandEyeFeedback_ACQUIRING_TARGET = 2;
+export const CalibrateHandEyeFeedback_COMPUTING = 3;
+export const CalibrateHandEyeFeedback_SUCCEEDED = 4;
+export const CalibrateHandEyeFeedback_FAILED = 5;
+
+export interface CalibrateHandEyeFeedback {
+  state: number;
+  current_sample: number;
+  total_samples: number;
+  message: string;
+  latest_board_pose_camera_frame: Pose;
+}
+
+export interface CalibrateHandEyeResult {
+  success: boolean;
+  message: string;
+  camera_to_world: Pose;
+  samples_collected: number;
+}

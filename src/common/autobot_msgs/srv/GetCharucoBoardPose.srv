@@ -1,0 +1,7 @@
+# board_name must match a name configured under TagDetection.CharucoBoards
+# in perception.yaml.
+string board_name
+---
+bool success
+string message
+geometry_msgs/PoseStamped board_pose

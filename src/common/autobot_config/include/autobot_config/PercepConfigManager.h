@@ -27,6 +27,7 @@ public:
     ObjSegmentationConfig& getObjSegmentationConfig() { return mObjSegmentationConfig; }
     ObjRegistryConfig& getObjRegistryConfig() { return mObjRegistryConfig; }
     CameraExtrinsicsConfig& getCameraExtrinsicsConfig() { return mCameraExtrinsicsConfig; }
+    TagDetectionConfig& getTagDetectionConfig() { return mTagDetectionConfig; }
 
 private:
     PercepConfigManager() = default;
@@ -38,9 +39,11 @@ private:
     void parseObjSegmentationConfig(const YAML::Node& aNode);
     void parseObjRegistryConfig(const YAML::Node& aNode);
     void parseCameraExtrinsicsConfig(const YAML::Node& aNode);
+    void parseTagDetectionConfig(const YAML::Node& aNode);
 
     ObjDetectionConfig mObjDetectionConfig;
     ObjSegmentationConfig mObjSegmentationConfig;
     ObjRegistryConfig mObjRegistryConfig;
     CameraExtrinsicsConfig mCameraExtrinsicsConfig;
+    TagDetectionConfig mTagDetectionConfig;
 };

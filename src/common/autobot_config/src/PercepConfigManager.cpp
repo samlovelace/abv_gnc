@@ -20,6 +20,7 @@ void PercepConfigManager::loadConfiguration()
     parseObjSegmentationConfig(config["ObjSegmentation"]);
     parseObjRegistryConfig(config["ObjRegistry"]);
     parseCameraExtrinsicsConfig(config["CameraExtrinsics"]);
+    parseTagDetectionConfig(config["TagDetection"]);
 }
 
 void PercepConfigManager::parseObjDetectionConfig(const YAML::Node& aNode)
@@ -50,6 +51,43 @@ void PercepConfigManager::parseObjRegistryConfig(const YAML::Node& aNode)
     mObjRegistryConfig.mMatchDistanceThresholdM = aNode["MatchDistanceThresholdM"].as<double>(0.5);
     mObjRegistryConfig.mStalenessTimeoutSec = aNode["StalenessTimeoutSec"].as<double>(10.0);
     mObjRegistryConfig.mPruneRateHz = aNode["PruneRateHz"].as<double>(1.0);
+}
+
+// TagDetection: (optional top-level block) - absent entirely for a robot
+// with no camera/tag detection; mTagDetectionConfig stays default-constructed
+// (empty board lists) in that case.
+void PercepConfigManager::parseTagDetectionConfig(const YAML::Node& aNode)
+{
+    if (!aNode || aNode.IsNull())
+        return;
+
+    mTagDetectionConfig.mMarkerBoards.clear();
+    if (aNode["MarkerBoards"])
+    {
+        for (const auto& boardNode : aNode["MarkerBoards"])
+        {
+            MarkerBoardConfig board;
+            board.mType = boardNode["type"].as<std::string>();
+            board.mFile = util::getConfigPath(boardNode["file"].as<std::string>()).string();
+            mTagDetectionConfig.mMarkerBoards.push_back(std::move(board));
+        }
+    }
+
+    mTagDetectionConfig.mCharucoBoards.clear();
+    if (aNode["CharucoBoards"])
+    {
+        for (const auto& boardNode : aNode["CharucoBoards"])
+        {
+            CharucoBoardConfig board;
+            board.mName = boardNode["name"].as<std::string>();
+            board.mDictionary = boardNode["dictionary"].as<std::string>();
+            board.mSquaresX = boardNode["squares_x"].as<int>();
+            board.mSquaresY = boardNode["squares_y"].as<int>();
+            board.mSquareLengthM = boardNode["square_length_m"].as<double>();
+            board.mMarkerLengthM = boardNode["marker_length_m"].as<double>();
+            mTagDetectionConfig.mCharucoBoards.push_back(std::move(board));
+        }
+    }
 }
 
 void PercepConfigManager::parseCameraExtrinsicsConfig(const YAML::Node& aNode)

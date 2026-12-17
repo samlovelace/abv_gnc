@@ -146,6 +146,9 @@ void ManipConfigManager::loadManipulatorSection()
     mConfig.manipulator.baseLink = requireScalar<std::string>(m, "base_link", ctx);
     mConfig.manipulator.endLink  = requireScalar<std::string>(m, "end_link",  ctx);
 
+    if(m["cal_end_link"] && !m["cal_end_link"].IsNull())
+        mConfig.manipulator.calEndLink = m["cal_end_link"].as<std::string>();
+
     auto jointNames = requireSeq<std::string>(m, "joint_names", ctx);
     const std::size_t n = jointNames.size();
     mConfig.manipulator.jointNames = std::move(jointNames);

@@ -52,6 +52,14 @@ public:
         std::string              urdfPath;   // resolved absolute path
         std::string              baseLink;
         std::string              endLink;
+
+        // Last link of a detachable calibration-target branch (e.g. a
+        // ChArUco mount), parallel to the gripper off the wrist - absent
+        // for arms with no cal target. Pruned from the nominal FK/IK tree
+        // and self-collision checking the same way gripper joints are;
+        // KinematicsHandler solves FK to it separately via solveCalFk().
+        std::optional<std::string> calEndLink;
+
         std::vector<std::string> jointNames;
         std::vector<double>      initialPositions;
         std::vector<double>      accelLimits;

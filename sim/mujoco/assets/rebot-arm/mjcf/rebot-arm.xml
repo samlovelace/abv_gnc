@@ -101,6 +101,13 @@
     <material name="object_blue_mat" rgba="0.04 0.75 0.95 1"/>
     <material name="object_yellow_mat" rgba="0.98 0.82 0.08 1"/>
     <material name="target_mat" rgba="1.00 0.55 0.12 0"/>
+
+    <!-- ChArUco calibration mount (printed part bolted to the gripper's upper rear screws). -->
+    <mesh name="calib_mount_mesh" file="../assets/aruco_board/calib_mount.stl"/>
+    <mesh name="calib_board_face_mesh" file="../assets/aruco_board/board_face.obj" inertia="shell"/>
+    <texture name="calib_charuco" type="2d" file="../assets/aruco_board/charuco.png"/>
+    <material name="calib_charuco_mat" texture="calib_charuco" specular="0" shininess="0" reflectance="0"/>
+    <material name="calib_mount_mat" rgba="0.95 0.55 0.10 1"/>
   </asset>
 
   <!-- Named class, not the bare top-level default: <default> (like
@@ -192,6 +199,16 @@
                     <geom name="gripper_base_seeed_yellow_visual" type="mesh" mesh="gripper_base_seeed_yellow_mesh" material="gripper_seeed_yellow_mat"/>
                     <geom name="gripper_palm_collision" type="mesh" mesh="gripper_base_collision_mesh" rgba="0.18 0.22 0.21 0.12" contype="1" conaffinity="1" condim="6" mass="0.02" friction="1.2 0.10 0.02" solref="0.002 1" solimp="0.98 0.995 0.0005"/>
                     <site name="tcp" pos="-0.105 0 0" size="0.008" rgba="1 0.34 0.16 1"/>
+
+                    <!-- ChArUco 5x5, square 18 mm, marker 13.5 mm, DICT_4X4_50. Delete this body
+                         when the printed mount is not fitted. Board frame in end_link (OpenCV
+                         convention): pos="-0.0142 0.045 0.0461", x axis = -y, y axis = -x. -->
+                    <body name="calib_board" pos="0 0 0" gravcomp="1">
+                      <geom name="calib_mount_visual" type="mesh" mesh="calib_mount_mesh" material="calib_mount_mat" mass="0"/>
+                      <geom name="calib_board_visual" type="mesh" mesh="calib_board_face_mesh" material="calib_charuco_mat" mass="0"/>
+                      <!-- plate only; 55 g is an estimate for the printed part -->
+                      <geom name="calib_plate_collision" type="box" pos="-0.0592 0 0.044" size="0.05 0.05 0.002" rgba="0.18 0.22 0.21 0.12" contype="1" conaffinity="1" condim="6" mass="0.055" solref="0.002 1" solimp="0.98 0.995 0.0005"/>
+                    </body>
 
                     <body name="finger_left_link" pos="0 0 0">
                       <joint name="finger_left" type="slide" axis="0 1 0" range="0 0.05"/>

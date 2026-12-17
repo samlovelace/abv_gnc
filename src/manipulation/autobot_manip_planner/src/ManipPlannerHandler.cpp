@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <optional>
+#include <random>
 
 #include <plog/Log.h>
 #include <Eigen/Geometry>
@@ -11,8 +12,11 @@
 namespace {
 constexpr const char* kPlanGraspService = "manip/plan_grasp";
 constexpr const char* kPlanPickService = "manip/plan_pick";
+constexpr const char* kSolveIkService = "manip/solve_ik";
+constexpr const char* kSolveCalIkService = "manip/solve_cal_ik";
 constexpr const char* kHardwareStateTopic = "arm/hardware/state";
 constexpr const char* kPickPlanTopic = "manip/pick_plan";
+constexpr int kDefaultMaxAttempts = 20;
 }  // namespace
 
 ManipPlannerHandler::ManipPlannerHandler()
@@ -52,6 +56,12 @@ ManipPlannerHandler::ManipPlannerHandler()
 
     mPlanPickService = topicManager->create_service<autobot_msgs::srv::PlanPick>(kPlanPickService,
         std::bind(&ManipPlannerHandler::planPickCallback, this, std::placeholders::_1, std::placeholders::_2));
+
+    mSolveIkService = topicManager->create_service<autobot_msgs::srv::SolveIk>(kSolveIkService,
+        std::bind(&ManipPlannerHandler::solveIkCallback, this, std::placeholders::_1, std::placeholders::_2));
+
+    mSolveCalIkService = topicManager->create_service<autobot_msgs::srv::SolveIk>(kSolveCalIkService,
+        std::bind(&ManipPlannerHandler::solveCalIkCallback, this, std::placeholders::_1, std::placeholders::_2));
 
     topicManager->createPublisher<autobot_msgs::msg::PickPlan>(kPickPlanTopic);
 }
@@ -163,6 +173,101 @@ void ManipPlannerHandler::planPickCallback(const std::shared_ptr<autobot_msgs::s
     aResponse->success = true;
     aResponse->message = "ok";
     aResponse->plan = plan;
+}
+
+bool ManipPlannerHandler::solveIkWithRetry(const KDL::Frame& aGoalFrame, int aMaxAttempts,
+    const std::function<bool(const KDL::JntArray&, const KDL::Frame&, KDL::JntArray&)>& aSolveFn,
+    KDL::JntArray& aResultOut, std::string& aMessageOut)
+{
+    const int nrJoints = mKinematics.getNrJoints();
+    const int maxAttempts = aMaxAttempts > 0 ? aMaxAttempts : kDefaultMaxAttempts;
+
+    const KDL::JntArray lower = mKinematics.getJointLimits("lower");
+    const KDL::JntArray upper = mKinematics.getJointLimits("upper");
+
+    auto tryOne = [&](const KDL::JntArray& aSeed) {
+        KDL::JntArray candidate(nrJoints);
+        if (!aSolveFn(aSeed, aGoalFrame, candidate)) return false;
+        if (!mCollisionModel.updatePoses(candidate, mKinematics)) return false;
+        if (mCollisionChecker.isSelfColliding(mCollisionModel)) return false;
+        aResultOut = candidate;
+        return true;
+    };
+
+    autobot_msgs::msg::ManipHardwareState::SharedPtr stateCopy;
+    {
+        std::lock_guard<std::mutex> lk(mStateMutex);
+        stateCopy = mLatestState;
+    }
+    if (stateCopy && static_cast<int>(stateCopy->position.size()) >= nrJoints)
+    {
+        KDL::JntArray seed(nrJoints);
+        for (int i = 0; i < nrJoints; ++i) seed(i) = stateCopy->position[i];
+        if (tryOne(seed))
+        {
+            aMessageOut = "ok";
+            return true;
+        }
+    }
+
+    std::random_device rd;
+    std::mt19937 rng(rd());
+    for (int attempt = 0; attempt < maxAttempts; ++attempt)
+    {
+        KDL::JntArray randomSeed(nrJoints);
+        for (int i = 0; i < nrJoints; ++i)
+        {
+            std::uniform_real_distribution<double> dist(lower(i), upper(i));
+            randomSeed(i) = dist(rng);
+        }
+        if (tryOne(randomSeed))
+        {
+            aMessageOut = "ok";
+            return true;
+        }
+    }
+
+    aMessageOut = "Failed to find a collision-free IK solution after " + std::to_string(maxAttempts) +
+                  " random-restart attempts";
+    return false;
+}
+
+void ManipPlannerHandler::solveIkCallback(const std::shared_ptr<autobot_msgs::srv::SolveIk::Request> aRequest,
+                                           std::shared_ptr<autobot_msgs::srv::SolveIk::Response> aResponse)
+{
+    const KDL::Frame goalFrame = poseToFrame(aRequest->goal_pose.pose);
+    KDL::JntArray result;
+    std::string message;
+
+    auto solveFn = [this](const KDL::JntArray& aSeed, const KDL::Frame& aGoal, KDL::JntArray& aOut) {
+        return mKinematics.solveIK(aSeed, aGoal, aOut);
+    };
+
+    aResponse->success = solveIkWithRetry(goalFrame, aRequest->max_attempts, solveFn, result, message);
+    aResponse->message = message;
+    if (aResponse->success)
+    {
+        aResponse->joint_positions.assign(result.data.data(), result.data.data() + result.rows());
+    }
+}
+
+void ManipPlannerHandler::solveCalIkCallback(const std::shared_ptr<autobot_msgs::srv::SolveIk::Request> aRequest,
+                                              std::shared_ptr<autobot_msgs::srv::SolveIk::Response> aResponse)
+{
+    const KDL::Frame goalFrame = poseToFrame(aRequest->goal_pose.pose);
+    KDL::JntArray result;
+    std::string message;
+
+    auto solveFn = [this](const KDL::JntArray& aSeed, const KDL::Frame& aGoal, KDL::JntArray& aOut) {
+        return mKinematics.solveCalIK(aSeed, aGoal, aOut);
+    };
+
+    aResponse->success = solveIkWithRetry(goalFrame, aRequest->max_attempts, solveFn, result, message);
+    aResponse->message = message;
+    if (aResponse->success)
+    {
+        aResponse->joint_positions.assign(result.data.data(), result.data.data() + result.rows());
+    }
 }
 
 geometry_msgs::msg::PoseStamped ManipPlannerHandler::computePreGraspPose(

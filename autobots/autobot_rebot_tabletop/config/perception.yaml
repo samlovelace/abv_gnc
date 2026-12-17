@@ -107,6 +107,27 @@ ObjRegistry:
   StalenessTimeoutSec: 10.0
   PruneRateHz: 1.0
 
+# Consumed by autobot_tag_detection.
+TagDetection:
+  # Marker boards: Published as TagDetection.msg in world frame on
+  # tag_detection/detections. None are active for this tabletop setup yet -
+  # uncomment/add entries once a known-object board exists for this robot:
+  # - type: dock
+  #   file: tags/dock.yaml
+  MarkerBoards: []
+
+  # ChArUco boards: used for hand-eye calibration. Dictionary and
+  # dimensions are configurable per board (unlike marker boards above).
+  # Queryable by name via the GetCharucoBoardPose service
+  # (tag_detection/get_charuco_board_pose); poses are camera frame.
+  CharucoBoards:
+    - name: cal_board
+      dictionary: DICT_4X4_50
+      squares_x: 5
+      squares_y: 5
+      square_length_m: 0.018
+      marker_length_m: 0.0135
+
 # Consumed by autobot_camera_tf (broadcasts this as a static TF) and
 # autobot_obj_segmentation (looks it up to express observations in WorldFrame).
 # Translation/rotation default to the MuJoCo tabletop sim's overhead camera

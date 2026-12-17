@@ -123,6 +123,44 @@ bool KinematicsHandler::init(const ManipConfigManager::Config& aConfig)
         mTree = pruned;
     }
 
+    // Find the cal joint's name directly from the (still un-pruned-of-cal)
+    // tree's segments, before any cal-specific pruning - avoids needing a
+    // separate explicit joint-name config key, since pruneJoints only
+    // needs the joint name and this is exactly how it's already keyed off
+    // segment->joint name below.
+    std::string calJointName;
+    if(aConfig.manipulator.calEndLink)
+    {
+        auto it = mTree.getSegments().find(*aConfig.manipulator.calEndLink);
+        if(it == mTree.getSegments().end())
+        {
+            LOGE << "Configured cal_end_link not found in kinematics tree: " << *aConfig.manipulator.calEndLink;
+            return false;
+        }
+        calJointName = it->second.segment.getJoint().getName();
+
+        // Calibration tree: same gripper-pruned tree, but the cal branch
+        // stays - this is what solveCalFk() runs FK against. Same joint
+        // count/ordering as the operational tree below (the cal branch is
+        // fixed-only, so it doesn't add any q_nr indices) - callers can
+        // reuse the exact same KDL::JntArray they already pass to
+        // solveFk/solveIK.
+        mCalTree = mTree;
+        mCalFkSolver = std::make_shared<KDL::TreeFkSolverPos_recursive>(mCalTree);
+        mCalEndLink = *aConfig.manipulator.calEndLink;
+    }
+
+    if(!calJointName.empty())
+    {
+        KDL::Tree pruned;
+        if(!pruneJoints(mTree, {calJointName}, pruned))
+        {
+            LOGE << "Failed to prune cal joint from kinematics tree";
+            return false;
+        }
+        mTree = pruned;
+    }
+
     const unsigned int nj = mTree.getNrOfJoints();
     LOGV << "Kinematics tree has " << nj << " joints and " 
          << mTree.getNrOfSegments() << " segments";
@@ -260,6 +298,27 @@ bool KinematicsHandler::init(const ManipConfigManager::Config& aConfig)
     mVelSolver->setWeightTS(Eigen::MatrixXd::Identity(6 * endpoints.size(), 6 * endpoints.size()));
     mVelSolver->setLambda(0.2);
 
+    // Calibration IK solvers: same tree/joint space as mCalFkSolver (built
+    // above, before cal-joint pruning) - identical q_min/q_max/Wq as the
+    // nominal solvers above are valid here too, since the cal branch is
+    // fixed-only and doesn't change the joint space at all.
+    if(mCalFkSolver)
+    {
+        std::vector<std::string> calEndpoints = {mCalEndLink};
+        mCalVelSolver = std::make_shared<KDL::TreeIkSolverVel_wdls>(mCalTree, calEndpoints);
+        mCalIkSolver  = std::make_shared<KDL::TreeIkSolverPos_NR_JL>(
+            mCalTree, calEndpoints, q_min, q_max, *mCalFkSolver, *mCalVelSolver, 1000, 1e-3);
+
+        Eigen::MatrixXd calWq = Eigen::MatrixXd::Identity(nj, nj);
+        for(unsigned int idx : mLockedJoints)
+        {
+            calWq(idx, idx) = 0.0;
+        }
+        mCalVelSolver->setWeightJS(calWq);
+        mCalVelSolver->setWeightTS(Eigen::MatrixXd::Identity(6 * calEndpoints.size(), 6 * calEndpoints.size()));
+        mCalVelSolver->setLambda(0.2);
+    }
+
     LOGD << "KinematicsHandler initialized successfully";
     return true;
 }
@@ -342,6 +401,45 @@ bool KinematicsHandler::solveFk(const KDL::JntArray& anInitPos, KDL::Frame& aFra
 
     if(0 > fkResult)
     {
+        return false;
+    }
+
+    return true;
+}
+
+bool KinematicsHandler::solveCalFk(const KDL::JntArray& aJointConfig, KDL::Frame& aFrameOut, const std::string& aSegmentName)
+{
+    if(!mCalFkSolver)
+    {
+        LOGW << "solveCalFk called but no cal_end_link was configured";
+        return false;
+    }
+
+    std::string segName = aSegmentName.empty() ? mCalEndLink : aSegmentName;
+    return mCalFkSolver->JntToCart(aJointConfig, aFrameOut, segName) >= 0;
+}
+
+bool KinematicsHandler::solveCalIK(const KDL::JntArray& anInitPos, const KDL::Frame& aGoalPose, KDL::JntArray& aResultOut)
+{
+    if(!mCalIkSolver)
+    {
+        LOGW << "solveCalIK called but no cal_end_link was configured";
+        return false;
+    }
+
+    KDL::Frames goalFrames;
+    goalFrames[mCalEndLink] = aGoalPose;
+
+    if(aResultOut.rows() != anInitPos.rows())
+    {
+        aResultOut.resize(anInitPos.rows());
+    }
+
+    float result = mCalIkSolver->CartToJnt(anInitPos, goalFrames, aResultOut);
+
+    if(result < 0)
+    {
+        LOGW << "Failed to solve calibration-chain IK, error code: " << result;
         return false;
     }
 

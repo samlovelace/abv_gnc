@@ -170,6 +170,17 @@ input[type="range"] {
   overflow-y: auto;
 }
 
+/* Stacks manip-command-panel + the calibration panel vertically (see
+   panel-registry.ts's mountInManipColumn) so calibration fills the dead
+   space below the fixed-width, often-shorter manip command panel instead
+   of floating as its own side-by-side flex item. */
+.manip-column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  flex-shrink: 0;
+}
+
 .right-column:empty {
   display: none;
 }

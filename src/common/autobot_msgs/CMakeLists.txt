@@ -7,6 +7,7 @@ find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(action_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
@@ -47,12 +48,16 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ManipulatorState.msg"
   "msg/ExecutePickCommand.msg"
   "msg/ExecutionStatus.msg"
+  "msg/TagDetection.msg"
   "srv/PolicySwitch.srv"
   "srv/GetTrackedObjects.srv"
   "srv/PlanGrasp.srv"
   "srv/PlanPick.srv"
-  DEPENDENCIES std_msgs sensor_msgs geometry_msgs
+  "srv/GetCharucoBoardPose.srv"
+  "srv/SolveIk.srv"
+  "action/CalibrateHandEye.action"
+  DEPENDENCIES std_msgs sensor_msgs geometry_msgs action_msgs
 )
 
-ament_export_dependencies(rosidl_default_generators std_msgs sensor_msgs geometry_msgs)
+ament_export_dependencies(rosidl_default_generators std_msgs sensor_msgs geometry_msgs action_msgs)
 ament_package()

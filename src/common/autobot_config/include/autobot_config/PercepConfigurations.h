@@ -35,6 +35,35 @@ struct ObjRegistryConfig
     double mPruneRateHz;              // rate of the prune/staleness-check wall timer
 };
 
+// One configured marker board ("known object") - ported as-is from
+// iris_aruco_detector: mFile points at a YAML listing marker IDs + their 4
+// corner points (meters, in the board's own frame). Dictionary is NOT
+// configurable here (hardcoded DICT_APRILTAG_36h11 in MarkerBoardDetector) -
+// that's part of keeping this mechanism an unmodified port.
+struct MarkerBoardConfig
+{
+    std::string mType;  // used as TagDetection.msg's `label` when published
+    std::string mFile;  // resolved absolute path to the board's tag-layout YAML
+};
+
+// One configured ChArUco board, used for hand-eye calibration. Unlike
+// marker boards, dictionary and dimensions are per-board configurable.
+struct CharucoBoardConfig
+{
+    std::string mName;        // key used in GetCharucoBoardPose service requests
+    std::string mDictionary;  // e.g. "DICT_5X5_50"
+    int mSquaresX;
+    int mSquaresY;
+    double mSquareLengthM;
+    double mMarkerLengthM;
+};
+
+struct TagDetectionConfig
+{
+    std::vector<MarkerBoardConfig> mMarkerBoards;
+    std::vector<CharucoBoardConfig> mCharucoBoards;
+};
+
 struct CameraExtrinsicsConfig
 {
     std::string mCameraFrame;  // must match the depth camera_info frame_id actually published
